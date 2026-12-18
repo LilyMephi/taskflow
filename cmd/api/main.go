@@ -2,47 +2,36 @@ package main
 
 import (
 	"context"
-	"example.com/m/cmd/api/connection"
 	"log"
-
 	"net/http"
-	"os"
+	// "os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"example.com/m/cmd/api/server"
 )
 
 func main() {
-	mux := http.NewServeMux()
 
-	mux.HandleFunc("/healthz", server.HealthzHandler)
-	mux.HandleFunc("/readyz", server.ReadyzHandler)
+	srv := server.SetupServer()
 
-	srv := &http.Server{
-		Addr:              ":8080",
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    1 << 20,
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
 	go func() {
-		log.Println("Слушаем :8080")
+		log.Println("Слушаем :", srv.Addr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Ошибка: %v", err)
 		}
 	}()
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
+	<-ctx.Done()
 
 	log.Println("Останавливаем сервер...")
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(ctx); err != nil {
+	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Fatal("Принудительная остановка:", err)
 	}
 	log.Println("Сервер остановлен")

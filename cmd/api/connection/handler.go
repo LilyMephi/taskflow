@@ -1,4 +1,4 @@
-package server
+package connection
 
 import (
 	"log/slog"
@@ -17,6 +17,17 @@ func HealthzHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func ReadyzHandler(w http.ResponseWriter, r *http.Request) {
+	reqLogger := slog.Default().With(
+		"method", r.Method,
+		"url", r.URL.String(),
+	)
+	reqLogger.Info("in readyz")
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("OK"))
+}
+
+func Handler(w http.ResponseWriter, r *http.Request) {
 	reqLogger := slog.Default().With(
 		"method", r.Method,
 		"url", r.URL.String(),

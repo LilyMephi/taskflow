@@ -1,13 +1,19 @@
-package server
+package connection
 
 import (
 	"context"
-	"github.com/google/uuid"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+type contextKey string
+
+const claimsKey contextKey = "claims"
 
 type Middleware func(http.Handler) http.Handler
 
@@ -123,5 +129,31 @@ func RequestIDMiddleware(next http.Handler) http.Handler {
 
 		// Передаём запрос с обновлённым контекстом дальше
 		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func JwtMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authHeader := r.Header.Get("Authorization")
+		if authHeader == "" {
+			http.Error(w, "missing token", http.StatusUnauthorized)
+			return
+		}
+
+		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+		if tokenString == authHeader {
+			http.Error(w, "invalid authorization format", http.StatusUnauthorized)
+			return
+		}
+
+		claims, err := ParseToken(tokenString)
+		if err != nil {
+			http.Error(w, "invalid claims", http.StatusUnauthorized)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), claimsKey, claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
+
 	})
 }
